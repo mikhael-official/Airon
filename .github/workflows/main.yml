@@ -18,12 +18,13 @@ jobs:
           unzip -q airon.zip -d app
           ls -la app
 
+      - name: Remove ARM64 lockfile if present
+        run: rm -f app/package-lock.json app/**/package-lock.json
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: app/package-lock.json
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -33,7 +34,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: app
-        run: npm ci
+        run: npm install
 
       - name: Build web app
         working-directory: app
