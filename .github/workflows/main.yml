@@ -18,9 +18,6 @@ jobs:
           unzip -q airon.zip -d app
           ls -la app
 
-      - name: Remove ARM64 lockfile if present
-        run: rm -f app/package-lock.json app/**/package-lock.json
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -32,21 +29,43 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install dependencies
+      - name: Clean lockfile mismatch and install dependencies
         working-directory: app
-        run: npm install
+        env:
+          NODE_ENV: development
+        run: |
+          rm -f package-lock.json */package-lock.json apps/*/package-lock.json
+          rm -rf node_modules */node_modules apps/*/node_modules
+          npm install --include=dev --legacy-peer-deps
 
       - name: Build web app
         working-directory: app
-        run: npm run build --workspace=apps/web || npm --prefix apps/web run build
+        env:
+          NODE_ENV: development
+        run: |
+          if [ -f "apps/web/package.json" ]; then
+            npm install --prefix apps/web --include=dev --legacy-peer-deps
+          fi
+          npm run build --workspace=apps/web || npm --prefix apps/web run build || npx --prefix apps/web vite build
 
       - name: Add and sync Capacitor Android
         working-directory: app
         run: |
-          WEB_DIR="apps/web/dist"
-          if [ ! -d "$WEB_DIR" ]; then
-            WEB_DIR="apps/web/build"
+          WEB_DIR=""
+          for candidate in "apps/web/dist" "apps/web/build" "dist" "build"; do
+            if [ -d "$candidate" ]; then
+              WEB_DIR="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$WEB_DIR" ]; then
+            echo "Erro: pasta de build web (dist/build) nao encontrada."
+            find . -maxdepth 4 -not -path '*/.*'
+            exit 1
           fi
+
+          echo "Usando WEB_DIR=$WEB_DIR"
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "Airon" "com.airon.app" --web-dir="$WEB_DIR"
           npx cap add android
